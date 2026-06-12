@@ -1,9 +1,8 @@
 import { NestFactory } from '@nestjs/core';
 
-import helmet from 'helmet';
-
 import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';
+import { configureApplication } from './app.factory';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -12,13 +11,10 @@ async function bootstrap() {
 
   const port = configService.get('APP_PORT') || 4000;
 
-  app.enableCors({
-    origin: (req, callback) => callback(null, true),
-  });
-  app.use(helmet());
+  configureApplication(app);
 
-  await app.listen(port, () => {
-    console.log('App is running on %s port', port);
-  });
+  await app.listen(port);
+
+  console.log('App is running on %s port', port);
 }
 bootstrap();

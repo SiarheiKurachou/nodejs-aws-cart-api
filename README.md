@@ -81,3 +81,76 @@ if command failed make script executable
 chmod +x ./get-token.sh
 ```
 
+## Deploy To AWS Lambda With CDK
+
+This project can be deployed as a Lambda-backed API Gateway using AWS CDK.
+
+Important stack naming note:
+- Existing stack in the account: `epam-shop-website-stack`
+- Cart API stack created by this project: `epam-shop-cart-api-stack`
+
+The stack names are intentionally different to avoid collisions with existing services.
+
+### 1) Configure AWS credentials
+
+Make sure your AWS credentials and region are configured:
+
+```bash
+aws configure
+```
+
+### 2) Bootstrap CDK (first time per account/region)
+
+```bash
+npm run cdk:bootstrap
+```
+
+### 3) Synthesize and deploy
+
+```bash
+npm run cdk:synth
+npm run cdk:deploy
+```
+
+When deploying, pass your EC2 key pair and lock SSH access to your IP:
+
+```bash
+npm run cdk:deploy -- \
+  --parameters BastionKeyPairName=<your-existing-keypair-name> \
+  --parameters BastionSshCidr=<your-public-ip>/32
+```
+
+Optional parameters:
+
+```bash
+--parameters CartApiDatabaseName=cartapi
+```
+
+### PostgreSQL + pgAdmin access
+
+- RDS PostgreSQL is created in private subnets (not public)
+- EC2 bastion host is created in public subnet
+- PostgreSQL ingress is allowed only from the bastion host
+
+Use pgAdmin with an SSH tunnel:
+
+- SSH Host: output `BastionPublicIp`
+- SSH Username: `ec2-user`
+- SSH Key file: private key matching `BastionKeyPairName`
+- DB Host: output `PostgresEndpointAddress`
+- DB Port: output `PostgresEndpointPort` (5432)
+- DB Username/Password: from Secrets Manager output `PostgresSecretArn`
+
+RDS instance retention/safety:
+
+- `deletionProtection: true`
+- `removalPolicy: RETAIN`
+
+This helps keep the existing DB instance during stack changes/deletions.
+
+You can override the stack name if needed:
+
+```bash
+CART_API_STACK_NAME=my-custom-cart-api-stack npm run cdk:deploy
+```
+
