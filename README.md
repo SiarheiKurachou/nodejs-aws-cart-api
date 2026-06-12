@@ -6,6 +6,29 @@
 npm install
 ```
 
+## Database
+
+Application data is persisted in PostgreSQL via Knex query builder.
+
+Copy env template and configure DB credentials:
+
+```bash
+cat env.example > .env
+```
+
+Required PostgreSQL variables:
+
+- DB_HOST
+- DB_PORT
+- DB_USER
+- DB_PASSWORD
+- DB_NAME
+- DB_SSL
+
+Optional:
+
+- DB_SECRET_ARN (if set, app can fetch DB credentials from AWS Secrets Manager)
+
 
 
 ## Running the app
@@ -147,6 +170,16 @@ RDS instance retention/safety:
 - `removalPolicy: RETAIN`
 
 This helps keep the existing DB instance during stack changes/deletions.
+
+### Lambda DB credential flow
+
+During CDK deployment, Lambda receives:
+
+- DB_HOST, DB_PORT, DB_NAME from created RDS instance
+- DB_SECRET_ARN from generated RDS admin secret
+
+The Lambda runtime reads credentials from Secrets Manager via DB_SECRET_ARN and
+uses them for PostgreSQL connection.
 
 You can override the stack name if needed:
 

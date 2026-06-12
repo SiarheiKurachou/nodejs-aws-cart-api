@@ -130,6 +130,12 @@ export class CartApiLambdaStack extends cdk.Stack {
       autoMinorVersionUpgrade: true,
     });
 
+    const postgresSecret = postgresInstance.secret;
+
+    if (!postgresSecret) {
+      throw new Error('PostgreSQL secret was not created for CartApiPostgres');
+    }
+
     const cartApiLambda = new NodejsFunction(this, 'CartApiLambda', {
       runtime: lambda.Runtime.NODEJS_20_X,
       entry: 'src/lambda.ts',
@@ -138,6 +144,7 @@ export class CartApiLambdaStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(30),
       bundling: {
         sourceMap: true,
+        nodeModules: ['knex', 'pg'],
         externalModules: [
           '@nestjs/microservices',
           '@nestjs/microservices/*',
@@ -149,8 +156,15 @@ export class CartApiLambdaStack extends cdk.Stack {
       },
       environment: {
         NODE_OPTIONS: '--enable-source-maps',
+        DB_HOST: postgresInstance.dbInstanceEndpointAddress,
+        DB_PORT: postgresInstance.dbInstanceEndpointPort,
+        DB_NAME: databaseName.valueAsString,
+        DB_SSL: 'false',
+        DB_SECRET_ARN: postgresSecret.secretArn,
       },
     });
+
+    postgresSecret.grantRead(cartApiLambda);
 
     const api = new apigateway.LambdaRestApi(this, 'CartApiGateway', {
       handler: cartApiLambda,
@@ -187,7 +201,7 @@ export class CartApiLambdaStack extends cdk.Stack {
     });
 
     new cdk.CfnOutput(this, 'PostgresSecretArn', {
-      value: postgresInstance.secret!.secretArn,
+      value: postgresSecret.secretArn,
       description: 'Secrets Manager ARN for PostgreSQL admin credentials',
     });
   }

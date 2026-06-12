@@ -6,6 +6,7 @@ export type Order = {
   items: Array<{ productId: string; count: number }>;
   cartId: string;
   address: Address;
+  total: number;
   statusHistory: Array<{
     status: OrderStatus.Open;
     timestamp: number;

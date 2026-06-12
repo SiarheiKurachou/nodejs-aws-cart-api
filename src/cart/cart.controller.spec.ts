@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { CartController } from './cart.controller';
-import { OrderModule } from '../order/order.module';
 import { CartService } from './services';
+import { OrderService } from '../order';
 
 describe('CartController', () => {
   let controller: CartController;
@@ -9,8 +9,24 @@ describe('CartController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CartController],
-      providers: [CartService],
-      imports: [OrderModule],
+      providers: [
+        {
+          provide: CartService,
+          useValue: {
+            findOrCreateByUserId: jest.fn(),
+            updateByUserId: jest.fn(),
+            removeByUserId: jest.fn(),
+            findByUserId: jest.fn(),
+          },
+        },
+        {
+          provide: OrderService,
+          useValue: {
+            create: jest.fn(),
+            getAll: jest.fn(),
+          },
+        },
+      ],
     }).compile();
 
     controller = module.get<CartController>(CartController);
