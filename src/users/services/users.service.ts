@@ -1,29 +1,34 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { User } from '../models';
+import { DatabaseService } from '../../database';
 
 @Injectable()
 export class UsersService {
-  private readonly users: Record<string, User>;
+  constructor(private readonly databaseService: DatabaseService) {}
 
-  constructor() {
-    this.users = {};
-  }
+  async findOne(name: string): Promise<User | undefined> {
+    const row = await this.databaseService.db('users')
+      .select('id', 'name', 'password')
+      .where({ name })
+      .first();
 
-  findOne(name: string): User {
-    for (const id in this.users) {
-      if (this.users[id].name === name) {
-        return this.users[id];
-      }
+    if (!row) {
+      return undefined;
     }
-    return;
+
+    return {
+      id: row.id,
+      name: row.name,
+      password: row.password,
+    };
   }
 
-  createOne({ name, password }: User): User {
+  async createOne({ name, password }: User): Promise<User> {
     const id = randomUUID();
     const newUser = { id, name, password };
 
-    this.users[id] = newUser;
+    await this.databaseService.db('users').insert(newUser);
 
     return newUser;
   }

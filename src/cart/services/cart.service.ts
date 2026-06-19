@@ -2,16 +2,51 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Cart, CartStatuses } from '../models';
 import { PutCartPayload } from 'src/order/type';
+import { DatabaseService } from '../../database';
 
 @Injectable()
 export class CartService {
-  private userCarts: Record<string, Cart> = {};
+  constructor(private readonly databaseService: DatabaseService) {}
 
-  findByUserId(userId: string): Cart {
-    return this.userCarts[userId];
+  async findByUserId(userId: string): Promise<Cart | undefined> {
+    const cartRow = await this.databaseService.db('carts')
+      .select('id', 'user_id', 'created_at', 'updated_at', 'status')
+      .where({ user_id: userId })
+      .first();
+
+    if (!cartRow) {
+      return undefined;
+    }
+
+    const itemRows = await this.databaseService.db('cart_items')
+      .select(
+        'product_id',
+        'product_title',
+        'product_description',
+        'product_price',
+        'count',
+      )
+      .where({ cart_id: cartRow.id });
+
+    return {
+      id: cartRow.id,
+      user_id: cartRow.user_id,
+      created_at: Number(cartRow.created_at),
+      updated_at: Number(cartRow.updated_at),
+      status: cartRow.status,
+      items: itemRows.map((item) => ({
+        product: {
+          id: item.product_id,
+          title: item.product_title,
+          description: item.product_description,
+          price: Number(item.product_price),
+        },
+        count: Number(item.count),
+      })),
+    };
   }
 
-  createByUserId(user_id: string): Cart {
+  async createByUserId(user_id: string): Promise<Cart> {
     const timestamp = Date.now();
 
     const userCart = {
@@ -23,13 +58,19 @@ export class CartService {
       items: [],
     };
 
-    this.userCarts[user_id] = userCart;
+    await this.databaseService.db('carts').insert({
+      id: userCart.id,
+      user_id: userCart.user_id,
+      created_at: userCart.created_at,
+      updated_at: userCart.updated_at,
+      status: userCart.status,
+    });
 
     return userCart;
   }
 
-  findOrCreateByUserId(userId: string): Cart {
-    const userCart = this.findByUserId(userId);
+  async findOrCreateByUserId(userId: string): Promise<Cart> {
+    const userCart = await this.findByUserId(userId);
 
     if (userCart) {
       return userCart;
@@ -38,25 +79,50 @@ export class CartService {
     return this.createByUserId(userId);
   }
 
-  updateByUserId(userId: string, payload: PutCartPayload): Cart {
-    const userCart = this.findOrCreateByUserId(userId);
+  async updateByUserId(userId: string, payload: PutCartPayload): Promise<Cart> {
+    const userCart = await this.findOrCreateByUserId(userId);
 
-    const index = userCart.items.findIndex(
-      ({ product }) => product.id === payload.product.id,
-    );
-
-    if (index === -1) {
-      userCart.items.push(payload);
-    } else if (payload.count === 0) {
-      userCart.items.splice(index, 1);
+    if (payload.count === 0) {
+      await this.databaseService.db('cart_items')
+        .where({ cart_id: userCart.id, product_id: payload.product.id })
+        .delete();
     } else {
-      userCart.items[index] = payload;
+      await this.databaseService
+        .db('cart_items')
+        .insert({
+          cart_id: userCart.id,
+          product_id: payload.product.id,
+          product_title: payload.product.title,
+          product_description: payload.product.description,
+          product_price: payload.product.price,
+          count: payload.count,
+        })
+        .onConflict(['cart_id', 'product_id'])
+        .merge({
+          product_title: payload.product.title,
+          product_description: payload.product.description,
+          product_price: payload.product.price,
+          count: payload.count,
+        });
     }
 
-    return userCart;
+    await this.databaseService.db('carts').where({ id: userCart.id }).update({
+      updated_at: Date.now(),
+    });
+
+    return this.findOrCreateByUserId(userId);
   }
 
-  removeByUserId(userId): void {
-    this.userCarts[userId] = null;
+  async removeByUserId(userId: string): Promise<void> {
+    const userCart = await this.findByUserId(userId);
+
+    if (!userCart) {
+      return;
+    }
+
+    await this.databaseService.db('cart_items').where({ cart_id: userCart.id }).delete();
+    await this.databaseService.db('carts').where({ id: userCart.id }).update({
+      updated_at: Date.now(),
+    });
   }
 }
