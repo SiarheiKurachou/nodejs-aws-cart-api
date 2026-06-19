@@ -66,10 +66,22 @@ export class CartApiLambdaStack extends cdk.Stack {
       allowAllOutbound: true,
     });
 
+    const lambdaSg = new ec2.SecurityGroup(this, 'LambdaSecurityGroup', {
+      vpc,
+      description: 'Security group for Cart API Lambda function',
+      allowAllOutbound: true,
+    });
+
     dbSg.addIngressRule(
       bastionSg,
       ec2.Port.tcp(5432),
       'Allow PostgreSQL from bastion host only',
+    );
+
+    dbSg.addIngressRule(
+      lambdaSg,
+      ec2.Port.tcp(5432),
+      'Allow PostgreSQL from Cart API Lambda',
     );
 
     const bastionRole = new iam.Role(this, 'BastionInstanceRole', {
@@ -140,6 +152,11 @@ export class CartApiLambdaStack extends cdk.Stack {
       runtime: lambda.Runtime.NODEJS_20_X,
       entry: 'src/lambda.ts',
       handler: 'handler',
+      vpc,
+      vpcSubnets: {
+        subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS,
+      },
+      securityGroups: [lambdaSg],
       memorySize: 512,
       timeout: cdk.Duration.seconds(30),
       bundling: {
