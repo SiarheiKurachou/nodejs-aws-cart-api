@@ -6,6 +6,7 @@ import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
+import { CartApiElasticBeanstalk } from './cart-api-elastic-beanstalk';
 
 export class CartApiLambdaStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -30,6 +31,38 @@ export class CartApiLambdaStack extends cdk.Stack {
       allowedPattern: '^[a-zA-Z][a-zA-Z0-9_]*$',
       description: 'Initial PostgreSQL database name.',
     });
+
+    const deployElasticBeanstalk = new cdk.CfnParameter(
+      this,
+      'DeployElasticBeanstalk',
+      {
+        type: 'String',
+        default: 'false',
+        allowedValues: ['true', 'false'],
+        description:
+          'Whether to deploy Cart Service to Elastic Beanstalk alongside Lambda deployment.',
+      },
+    );
+
+    const elasticBeanstalkAppName = new cdk.CfnParameter(
+      this,
+      'ElasticBeanstalkAppName',
+      {
+        type: 'String',
+        default: 'cart-api-eb',
+        description: 'Elastic Beanstalk application name',
+      },
+    );
+
+    const elasticBeanstalkEnvName = new cdk.CfnParameter(
+      this,
+      'ElasticBeanstalkEnvName',
+      {
+        type: 'String',
+        default: 'prod',
+        description: 'Elastic Beanstalk environment name',
+      },
+    );
 
     const vpc = new ec2.Vpc(this, 'CartApiVpc', {
       maxAzs: 2,
@@ -194,6 +227,35 @@ export class CartApiLambdaStack extends cdk.Stack {
         allowMethods: apigateway.Cors.ALL_METHODS,
       },
     });
+
+    // Conditionally deploy to Elastic Beanstalk
+    if (deployElasticBeanstalk.valueAsString === 'true') {
+      const elasticBeanstalk = new CartApiElasticBeanstalk(this, 'CartApiEB', {
+        vpc,
+        dbSecurityGroup: dbSg,
+        dbHost: postgresInstance.dbInstanceEndpointAddress,
+        dbPort: postgresInstance.dbInstanceEndpointPort,
+        dbName: databaseName.valueAsString,
+        dbSecretArn: postgresSecret.secretArn,
+        applicationName: elasticBeanstalkAppName.valueAsString,
+        environmentName: elasticBeanstalkEnvName.valueAsString,
+      });
+
+      new cdk.CfnOutput(this, 'ElasticBeanstalkAppName', {
+        value: elasticBeanstalk.application.applicationName || 'N/A',
+        description: 'Elastic Beanstalk application name',
+      });
+
+      new cdk.CfnOutput(this, 'ElasticBeanstalkEnvName', {
+        value: elasticBeanstalk.environment.environmentName || 'N/A',
+        description: 'Elastic Beanstalk environment name',
+      });
+
+      new cdk.CfnOutput(this, 'ElasticBeanstalkUrl', {
+        value: elasticBeanstalk.environment.attrEndpointUrl,
+        description: 'Elastic Beanstalk environment URL for Cart Service',
+      });
+    }
 
     cdk.Tags.of(this).add('RelatedStack', 'epam-shop-website-stack');
 
